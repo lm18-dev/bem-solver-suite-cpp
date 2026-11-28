@@ -1,6 +1,6 @@
-# 2D Laplace & Poisson BEM Solver Suite (C++17 · Group-Theoretic Symmetry Reduction · MPI)
+# 2D Laplace, Poisson & Inhomogeneous Helmholtz BEM Solver Suite (C++17 · Group-Theoretic Symmetry Reduction · MPI)
 
-A modular, self-contained C++17 Boundary Element Method (BEM) suite for solving 2D interior **Laplace** ($`\nabla^2 u = 0`$) and **Poisson** ($`\nabla^2 u = f`$) boundary value problems on smooth and polygonal domains with **exact group-theoretic symmetry reduction** and **MPI parallelization**.
+A modular, self-contained C++17 Boundary Element Method (BEM) suite for solving 2D interior **Laplace** ($`\nabla^2 u = 0`$), **Poisson** ($`\nabla^2 u = f`$), and **Inhomogeneous Helmholtz / Robin Laplacian** ($`(\nabla^2 + k^2) u = f`$) boundary value problems on smooth, polygonal, half-plane, and multiply-connected (annular) domains with **exact group-theoretic symmetry reduction** and **MPI parallelization**.
 
 The symmetry reduction follows the non-Abelian group representation framework of **J. Lobry & C. Broche (1994)**, decomposing a full-domain boundary value problem with *arbitrary* (even completely non-symmetric and complex-valued) boundary conditions and forcing terms into independent, dramatically smaller subproblems defined on a single symmetry cell $`\Gamma_0`$.
 
@@ -20,6 +20,10 @@ The symmetry reduction follows the non-Abelian group representation framework of
 - **Meshless 2D Poisson Forcing ($`\nabla^2 u = f`$):**
   - **Exact Harmonic Forcing ($`\nabla^2 f = 0`$):** Pure boundary-only formulation (zero interior points!) via Lobry & Broche Eqs. (6) & (9) using biharmonic kernels $`K_V = v^{\ast}`$ and $`K_W = \partial v^{\ast}/\partial n`$.
   - **General Non-Harmonic Forcing ($`\nabla^2 f \neq 0`$):** Method of Particular Solutions (MPS / Dual Reciprocity) using Augmented Quartic Thin-Plate Splines ($`\psi(r) = r^4 \ln r`$ + degree-2 polynomials) with full group-theoretic block diagonalization of the RBF saddle-point system.
+- **2D Inhomogeneous Helmholtz & Robin Laplacian (`helmholtz_bem_solver_cpp`):**
+  - Zero-dependency 15-digit complex Bessel/Hankel evaluator ($`J_0, J_1, Y_0, Y_1, H_0^{(1)}, H_1^{(1)}`$) covering oscillatory ($`k > 0`$), modified/screened ($`k = i\lambda`$), damped complex ($`k = k_r + i k_i`$), and $`k \to 0`$ Poisson limits.
+  - All-order logarithmic singularity subtraction on linear & curved quadratic elements, multi-loop multiply-connected boundary meshes (`build_mesh_multi_loop_quadratic`), and **Dirichlet, Neumann, Mixed/Zaremba, and spatially varying/periodic/$`\mathcal{PT}`$-symmetric Robin** BCs ($`q + \sigma(\mathbf{x}) u = \bar{\gamma}`$).
+  - Exact boundary-only off-resonant & resonant meta-Helmholtz forcing ($`K_V^{(k)}, K_W^{(k)}`$) plus symmetry-reduced Quartic TPS RBF with exact closed-form Helmholtz particular solutions.
 - **Batched Kernel Architecture & MPI Parallelism:**
   - Single-pass `integrate_element_pack` (evaluates all local nodes and kernels in one quadrature loop) and irrep-direct `integrate_irrep_element_pack`.
   - Two selectable MPI modes: `SharedGeometry` (parallel $(g, e)$ element assembly + $`d_\nu^3`$-weighted irrep solves) and `IrrepDirect` (zero $`O(n_G N_0^2)`$ matrix MPI traffic).
@@ -47,14 +51,23 @@ bem-solver-suite-cpp/
 │   ├── tests/test_poisson_bem.cpp
 │   └── docs/Poisson_BEM_Theory_Report.md
 │
-└── mpi_bem_solver_cpp/           # 3. MPI-Parallel BEM/Poisson Solver with Refactored Batched Kernels
-    ├── CMakeLists.txt            # Links system MPI::MPI_CXX (OpenMPI/MPICH/MS-MPI) or local thread shim
-    ├── include/bem/              # ElementKernelPack, IrrepElementKernelPack, MpiAssemblyMode
+├── mpi_bem_solver_cpp/           # 3. MPI-Parallel BEM/Poisson Solver with Refactored Batched Kernels
+│   ├── CMakeLists.txt            # Links system MPI::MPI_CXX (OpenMPI/MPICH/MS-MPI) or local thread shim
+│   ├── include/bem/              # ElementKernelPack, IrrepElementKernelPack, MpiAssemblyMode
+│   ├── src/
+│   ├── third_party/mpi_thread_shim/  # Optional multi-threaded MPI-3 shim when no system MPI is installed
+│   ├── examples/main_demo.cpp    # D6 strong-scaling benchmark (SharedGeometry vs IrrepDirect)
+│   ├── tests/test_mpi_bem.cpp    # Multi-rank verification across P = 1, 2, 3, 4 ranks
+│   └── docs/MPI_BEM_Architecture_Report.md
+│
+└── helmholtz_bem_solver_cpp/     # 4. 2D Inhomogeneous Helmholtz & Robin Laplacian BEM (10 CTest Suites)
+    ├── CMakeLists.txt            # Core library, walkthrough demo, half-plane experiment & 9 test suites
+    ├── include/bem/              # Adds 15-digit complex bessel.hpp, multi-loop meshes & Robin BCs
     ├── src/
-    ├── third_party/mpi_thread_shim/  # Optional multi-threaded MPI-3 shim when no system MPI is installed
-    ├── examples/main_demo.cpp    # D6 strong-scaling benchmark (SharedGeometry vs IrrepDirect)
-    ├── tests/test_mpi_bem.cpp    # Multi-rank verification across P = 1, 2, 3, 4 ranks
-    └── docs/MPI_BEM_Architecture_Report.md
+    ├── examples/                 # main_demo.cpp + halfplane_robin_experiment.cpp (Chandler-Wilde / Exner)
+    ├── tests/                    # 10 CTest suites (328 assertions): curved, periodic, polygons, ellipse,
+    │                             # PT-symmetric EP, Zaremba homogenization, annulus Bareket disproof, WGM
+    └── docs/                     # Helmholtz_BEM_Theory_Report.md & Helmholtz_BEM_Validation_Report.md
 ```
 
 ---
@@ -95,7 +108,7 @@ The same orthogonal decomposition block-diagonalizes the Augmented Quartic TPS R
 
 ## Verification & Performance Benchmarks
 
-All three test suites pass 100% via `ctest`:
+All four subprojects pass 100% via `ctest`:
 
 | Verification Benchmark | Key Result |
 | :--- | :--- |
@@ -105,6 +118,7 @@ All three test suites pass 100% via `ctest`:
 | **Lobry & Broche (1994) Example 1** ($N = 120$, 3-arm complex $`D_3`$ conductor) | $`C_3`$ gain: **`3.05x`**; $`D_3`$ gain: **`6.63x` – `6.68x`**; $`\max \lvert \phi - \phi_{\mathrm{full}} \rvert \le 7.1 \times 10^{-14}`$ |
 | **General Non-Harmonic Poisson** ($`D_6`$, $N = 288$ bnd + $793$ int RBF pts) | Full $`C_1`$: `1033.0 ms` → $`D_6`$ (1 rank): `33.3 ms` (**`31.1x`**) → $`D_6`$ + MPI (4 ranks): `22.0 ms` (**`46.9x`**) |
 | **Laplace $`D_6`$ MPI Scaling** ($N = 576$ quadratic nodes) | Full $`C_1`$: `271.7 ms` → $`D_6`$ `SharedGeometry` (2 ranks): `8.38 ms` (**`32.4x`**); `IrrepDirect` 1 → 4 ranks: **`2.49x`** (ceiling: `2.50x`) |
+| **Inhomogeneous Helmholtz & Robin Laplacian** (10 CTest suites, 328 checks) | Half-plane Green err `1.56e-7`; Disk/Annulus Bareket disproof (`2.2e-6`); Ellipse 2-well tunneling (`28.7x` collapse); $`\mathcal{PT}`$-EP (`3.96x` double pole); Periodic Schur homogenization (`2.61e-6`); WGM $Q = 16.88$ (`1405x` rim peak); sym vs. $`C_1`$: **`1.7e-18` – `2.4e-14`** |
 
 ---
 
@@ -117,11 +131,11 @@ All three test suites pass 100% via `ctest`:
 ### Build & Test Any Subproject
 
 ```bash
-# Choose any folder: bem_solver_cpp, poisson_bem_solver_cpp, or mpi_bem_solver_cpp
-cd poisson_bem_solver_cpp
+# Choose any folder: bem_solver_cpp, poisson_bem_solver_cpp, mpi_bem_solver_cpp, or helmholtz_bem_solver_cpp
+cd helmholtz_bem_solver_cpp
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j 2
-ctest --test-dir build --output-on-failure
+ctest --test-dir build --output-on-failure -j 4
 ```
 
 ### Running the MPI Solver (`mpi_bem_solver_cpp`)
@@ -187,10 +201,12 @@ int main(int argc, char** argv) {
 
 ## Documentation & Reports
 
-Each folder includes a detailed technical report covering theory, derivations, and numerical benchmarks:
+Each folder includes detailed technical reports covering theory, derivations, and numerical validation:
 1. [2D Laplace BEM Theory & Symmetry Reduction Report](bem_solver_cpp/docs/BEM_Theory_and_Audit_Report.md)
 2. [2D Poisson BEM Forcing Formulations & Verification Report](poisson_bem_solver_cpp/docs/Poisson_BEM_Theory_Report.md)
 3. [MPI Parallelization & Kernel Refactoring Architecture Report](mpi_bem_solver_cpp/docs/MPI_BEM_Architecture_Report.md)
+4. [2D Inhomogeneous Helmholtz BEM Theory Report](helmholtz_bem_solver_cpp/docs/Helmholtz_BEM_Theory_Report.md)
+5. [2D Inhomogeneous Helmholtz & Robin Laplacian 10-Suite Validation Report](helmholtz_bem_solver_cpp/docs/Helmholtz_BEM_Validation_Report.md)
 
 ## References
 
